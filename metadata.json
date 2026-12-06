@@ -1,0 +1,8 @@
+{
+  "name": "소리결 — 윈도우 음악 플레이어",
+  "description": "간단하고 깔끔하게 로컬 음악과 내장 트랙을 감상할 수 있는 윈도우 스타일 데스크톱 음악 플레이어",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
