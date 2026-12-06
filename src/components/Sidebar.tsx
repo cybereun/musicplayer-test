@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import {
   Disc3,
+  Download,
   FolderPlus,
   Heart,
   Library,
   ListMusic,
   Plus,
+  Upload,
   X,
 } from 'lucide-react';
 import type { NavSection, Playlist } from '../types/music';
@@ -18,6 +20,8 @@ interface SidebarProps {
   playlists: Playlist[];
   onCreatePlaylist: (name: string) => { ok: boolean; error?: string };
   onTriggerFileImport: () => void;
+  onExportBackup: () => void;
+  onTriggerBackupImport: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -30,6 +34,8 @@ export function Sidebar({
   playlists,
   onCreatePlaylist,
   onTriggerFileImport,
+  onExportBackup,
+  onTriggerBackupImport,
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
@@ -209,8 +215,8 @@ export function Sidebar({
         </div>
       </nav>
 
-      {/* Bottom local file import action */}
-      <div className="p-3 border-t border-black/8 dark:border-white/8 space-y-1.5">
+      {/* Bottom local file import & drive backup actions */}
+      <div className="p-3 border-t border-black/8 dark:border-white/8 space-y-2">
         <button
           type="button"
           onClick={onTriggerFileImport}
@@ -219,8 +225,30 @@ export function Sidebar({
           <FolderPlus size={16} aria-hidden="true" />
           <span>로컬 음악 파일 열기</span>
         </button>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={onExportBackup}
+            title="즐겨찾기와 재생목록을 로컬 드라이브에 JSON 파일로 저장"
+            className="h-8 px-2 rounded-md text-[12px] font-medium flex items-center justify-center gap-1.5 text-[#3B3B3B] dark:text-[#D4D4D4] hover:bg-black/[0.05] dark:hover:bg-white/[0.07] border border-black/8 dark:border-white/8 transition-colors whitespace-nowrap"
+          >
+            <Download size={13} aria-hidden="true" />
+            <span>백업 저장</span>
+          </button>
+          <button
+            type="button"
+            onClick={onTriggerBackupImport}
+            title="로컬 드라이브에서 백업 JSON 파일 불러오기"
+            className="h-8 px-2 rounded-md text-[12px] font-medium flex items-center justify-center gap-1.5 text-[#3B3B3B] dark:text-[#D4D4D4] hover:bg-black/[0.05] dark:hover:bg-white/[0.07] border border-black/8 dark:border-white/8 transition-colors whitespace-nowrap"
+          >
+            <Upload size={13} aria-hidden="true" />
+            <span>백업 복원</span>
+          </button>
+        </div>
+
         <p className="text-[11px] text-center text-[#707070] dark:text-[#949494]">
-          MP3 · WAV · FLAC · M4A 드래그 지원
+          MP3 · WAV · FLAC · M4A 로컬 저장 지원
         </p>
       </div>
     </div>

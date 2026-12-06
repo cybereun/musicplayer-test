@@ -1,4 +1,4 @@
-import { Heart, SlidersHorizontal, Play } from 'lucide-react';
+import { Download, Heart, SlidersHorizontal, Play } from 'lucide-react';
 import type { MusicAudioEngine } from '../audio/audioEngine';
 import { PLAYBACK_RATES } from '../data/library';
 import type { Track } from '../types/music';
@@ -15,6 +15,7 @@ interface NowPlayingViewProps {
   engine: MusicAudioEngine;
   upNext: Track[];
   onToggleFavorite: (trackId: string) => void;
+  onSaveTrackToLocal: (track: Track) => void;
   onChangePlaybackRate: (rate: number) => void;
   onOpenEqualizer: () => void;
   onSelectTrack: (track: Track) => void;
@@ -29,6 +30,7 @@ export function NowPlayingView({
   engine,
   upNext,
   onToggleFavorite,
+  onSaveTrackToLocal,
   onChangePlaybackRate,
   onOpenEqualizer,
   onSelectTrack,
@@ -148,14 +150,25 @@ export function NowPlayingView({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onOpenEqualizer}
-              className="h-9 px-3.5 rounded-md text-[13px] font-medium flex items-center gap-2 bg-white dark:bg-[#2F2F2F] text-[#1A1A1A] dark:text-[#F3F3F3] border border-black/10 dark:border-white/10 hover:bg-black/[0.04] dark:hover:bg-white/[0.07] transition-colors whitespace-nowrap"
-            >
-              <SlidersHorizontal size={14} aria-hidden="true" />
-              <span>이퀄라이저 설정</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onSaveTrackToLocal(track)}
+                className="h-9 px-3.5 rounded-md text-[13px] font-medium flex items-center gap-2 bg-white dark:bg-[#2F2F2F] text-[#1A1A1A] dark:text-[#F3F3F3] border border-black/10 dark:border-white/10 hover:bg-black/[0.04] dark:hover:bg-white/[0.07] transition-colors whitespace-nowrap"
+              >
+                <Download size={14} aria-hidden="true" />
+                <span>로컬에 저장</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenEqualizer}
+                className="h-9 px-3.5 rounded-md text-[13px] font-medium flex items-center gap-2 bg-white dark:bg-[#2F2F2F] text-[#1A1A1A] dark:text-[#F3F3F3] border border-black/10 dark:border-white/10 hover:bg-black/[0.04] dark:hover:bg-white/[0.07] transition-colors whitespace-nowrap"
+              >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span>이퀄라이저 설정</span>
+              </button>
+            </div>
           </div>
 
           {/* Up next preview */}

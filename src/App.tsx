@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { FolderPlus } from 'lucide-react';
 import { MusicAudioEngine } from './audio/audioEngine';
-import { getOrCreateSynthTrackUrl } from './audio/synthGenerator';
+import { getOrCreateSynthTrackBlob, getOrCreateSynthTrackUrl } from './audio/synthGenerator';
 import { EqualizerPopover } from './components/EqualizerPopover';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlayingView } from './components/NowPlayingView';
@@ -12,6 +12,17 @@ import { TitleBar } from './components/TitleBar';
 import { TrackListView } from './components/TrackListView';
 import { BUILTIN_TRACKS, EQ_PRESETS } from './data/library';
 import type { NavSection, Playlist, RepeatMode, Track } from './types/music';
+import {
+  buildTrackDownloadFilename,
+  parseLibraryBackup,
+  saveBlobToLocalDrive,
+  serializeLibraryBackup,
+} from './utils/localSave';
+import {
+  deleteLocalTrackFromBrowserDb,
+  loadLocalTracksFromBrowserDb,
+  saveLocalTrackToBrowserDb,
+} from './utils/localTrackStore';
 import {
   addTrackToPlaylist,
   createPlaylistItem,
@@ -49,6 +60,8 @@ export default function App() {
   const engine = engineRef.current;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const localBlobsRef = useRef<Map<string, Blob>>(new Map());
 
   // Core library & user data
   const [tracks, setTracks] = useState<Track[]>(BUILTIN_TRACKS);
@@ -101,6 +114,31 @@ export default function App() {
   tracksRef.current = tracks;
   shuffleRef.current = shuffle;
   repeatRef.current = repeat;
+
+  // Hydrate previously imported local tracks from IndexedDB on startup
+  useEffect(() => {
+    let active = true;
+    void loadLocalTracksFromBrowserDb().then((stored) => {
+      if (!active || stored.length === 0) return;
+      stored.forEach(({ track, blob }) => {
+        localBlobsRef.current.set(track.id, blob);
+      });
+      const restoredTracks = stored.map((item) => item.track);
+      setTracks((prev) => {
+        const existingIds = new Set(prev.map((t) => t.id));
+        const unique = restoredTracks.filter((t) => !existingIds.has(t.id));
+        return [...unique, ...prev];
+      });
+      setQueueIds((prev) => {
+        const existingIds = new Set(prev);
+        const uniqueIds = restoredTracks.map((t) => t.id).filter((id) => !existingIds.has(id));
+        return [...uniqueIds, ...prev];
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -393,10 +431,10 @@ export default function App() {
       }
 
       const accents = ['#2D5A7B', '#6B5344', '#3E6259', '#5A4A78', '#7A5434'];
-      const imported: Track[] = await Promise.all(
+      const importedEntries = await Promise.all(
         files.map(
           (file, idx) =>
-            new Promise<Track>((resolve) => {
+            new Promise<{ track: Track; file: File }>((resolve) => {
               const objectUrl = URL.createObjectURL(file);
               const meta = parseLocalFilename(file.name);
               const probe = new Audio();
@@ -405,16 +443,19 @@ export default function App() {
 
               const finish = (dur: number) => {
                 resolve({
-                  id: `local-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
-                  title: meta.title,
-                  artist: meta.artist,
-                  album: '내 컴퓨터 음악',
-                  genre: '로컬 파일',
-                  duration: Number.isFinite(dur) && dur > 0 ? Math.round(dur) : 180,
-                  format: meta.format,
-                  source: 'local',
-                  objectUrl,
-                  accentTint: accents[idx % accents.length],
+                  file,
+                  track: {
+                    id: `local-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+                    title: meta.title,
+                    artist: meta.artist,
+                    album: '내 컴퓨터 음악',
+                    genre: '로컬 파일',
+                    duration: Number.isFinite(dur) && dur > 0 ? Math.round(dur) : 180,
+                    format: meta.format,
+                    source: 'local',
+                    objectUrl,
+                    accentTint: accents[idx % accents.length],
+                  },
                 });
               };
 
@@ -424,16 +465,82 @@ export default function App() {
         )
       );
 
+      const imported = importedEntries.map((entry) => entry.track);
+      importedEntries.forEach(({ track, file }) => {
+        localBlobsRef.current.set(track.id, file);
+        void saveLocalTrackToBrowserDb(track, file);
+      });
+
       setTracks((prev) => [...imported, ...prev]);
       setQueueIds((prev) => [...imported.map((t) => t.id), ...prev]);
       setActiveNav({ kind: 'library' });
-      showNotice(`로컬 음악 ${imported.length}곡을 보관함에 추가했습니다.`);
+      showNotice(`로컬 음악 ${imported.length}곡을 보관함에 추가하고 저장했습니다.`);
 
       if (imported[0]) {
         void startTrackById(imported[0].id, true);
       }
     },
     [showNotice, startTrackById]
+  );
+
+  // Save any built-in or imported audio track directly to the user's local drive
+  const handleSaveTrackToLocal = useCallback(
+    async (track: Track) => {
+      let blob: Blob | null = null;
+      if (track.source === 'builtin' && track.synthStyle) {
+        blob = getOrCreateSynthTrackBlob(track.synthStyle);
+      } else if (track.source === 'local') {
+        blob = localBlobsRef.current.get(track.id) ?? null;
+        if (!blob && track.objectUrl) {
+          try {
+            const res = await fetch(track.objectUrl);
+            blob = await res.blob();
+          } catch {
+            blob = null;
+          }
+        }
+      }
+
+      if (!blob) {
+        showNotice('저장할 오디오 데이터를 찾지 못했습니다.');
+        return;
+      }
+
+      const filename = buildTrackDownloadFilename(track);
+      await saveBlobToLocalDrive(blob, filename);
+      showNotice(`'${filename}' 파일을 로컬 드라이브에 저장했습니다.`);
+    },
+    [showNotice]
+  );
+
+  // Export favorites & playlists as a JSON backup file on the local drive
+  const handleExportBackup = useCallback(async () => {
+    const json = serializeLibraryBackup(favoriteIds, playlists);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    await saveBlobToLocalDrive(blob, 'sorigyeol-backup.json');
+    showNotice('즐겨찾기와 재생목록 백업을 로컬 드라이브에 저장했습니다.');
+  }, [favoriteIds, playlists, showNotice]);
+
+  // Restore favorites & playlists from a local JSON backup file
+  const handleImportBackupFile = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const parsed = parseLibraryBackup(text);
+        if (!parsed) {
+          showNotice('올바른 소리결 백업 JSON 파일이 아닙니다.');
+          return;
+        }
+        setFavoriteIds(parsed.favoriteIds);
+        setPlaylists(parsed.playlists);
+        showNotice(
+          `백업을 복원했습니다. (즐겨찾기 ${parsed.favoriteIds.length}곡 · 재생목록 ${parsed.playlists.length}개)`
+        );
+      } catch {
+        showNotice('백업 파일을 읽지 못했습니다.');
+      }
+    },
+    [showNotice]
   );
 
   const handlePlayTrackFromList = useCallback(
@@ -503,6 +610,8 @@ export default function App() {
       if (target?.objectUrl) {
         URL.revokeObjectURL(target.objectUrl);
       }
+      localBlobsRef.current.delete(trackId);
+      void deleteLocalTrackFromBrowserDb(trackId);
       setTracks((prev) => prev.filter((t) => t.id !== trackId));
       setQueueIds((prev) => prev.filter((id) => id !== trackId));
       setFavoriteIds((prev) => prev.filter((id) => id !== trackId));
@@ -622,6 +731,22 @@ export default function App() {
         aria-hidden="true"
       />
 
+      {/* Hidden local backup JSON restore input */}
+      <input
+        ref={backupInputRef}
+        type="file"
+        accept="application/json,.json"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            void handleImportBackupFile(file);
+            e.target.value = '';
+          }
+        }}
+        className="hidden"
+        aria-hidden="true"
+      />
+
       {/* Main Windows 11 App Window Shell */}
       <div
         className={`relative flex flex-col w-full h-full overflow-hidden bg-[#FBFBFB] dark:bg-[#272727] text-[#1A1A1A] dark:text-[#F3F3F3] ${
@@ -667,6 +792,8 @@ export default function App() {
             playlists={playlists}
             onCreatePlaylist={handleCreatePlaylist}
             onTriggerFileImport={() => fileInputRef.current?.click()}
+            onExportBackup={() => void handleExportBackup()}
+            onTriggerBackupImport={() => backupInputRef.current?.click()}
             mobileOpen={mobileMenuOpen}
             onCloseMobile={() => setMobileMenuOpen(false)}
           />
@@ -682,6 +809,7 @@ export default function App() {
                 engine={engine}
                 upNext={upNextTracks}
                 onToggleFavorite={(id) => setFavoriteIds((prev) => toggleFavoriteId(prev, id))}
+                onSaveTrackToLocal={(t) => void handleSaveTrackToLocal(t)}
                 onChangePlaybackRate={setPlaybackRate}
                 onOpenEqualizer={() => setEqOpen(true)}
                 onSelectTrack={(t) => void startTrackById(t.id, true)}
@@ -713,6 +841,7 @@ export default function App() {
                 onPlayTrack={handlePlayTrackFromList}
                 onPlayAll={(shuf) => handlePlayAll(displayedTracks, shuf)}
                 onToggleFavorite={(id) => setFavoriteIds((prev) => toggleFavoriteId(prev, id))}
+                onSaveTrackToLocal={(t) => void handleSaveTrackToLocal(t)}
                 onAddTrackToPlaylist={handleAddTrackToPlaylist}
                 onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
                 onDeletePlaylist={handleDeletePlaylist}

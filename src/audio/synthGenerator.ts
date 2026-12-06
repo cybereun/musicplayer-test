@@ -1,6 +1,7 @@
 import type { SynthStyle } from '../types/music';
 
 const SAMPLE_RATE = 22050;
+const cachedBlobs = new Map<SynthStyle, Blob>();
 const cachedBlobUrls = new Map<SynthStyle, string>();
 
 function midiToFreq(midi: number): number {
@@ -326,10 +327,10 @@ function encodeStereoWav(left: Float32Array, right: Float32Array): Blob {
 }
 
 /**
- * Generates (and caches) a warm, stereo melodic WAV Blob URL for a built-in track.
+ * Generates (and caches) a warm, stereo melodic WAV Blob for a built-in track.
  */
-export function getOrCreateSynthTrackUrl(style: SynthStyle): string {
-  const existing = cachedBlobUrls.get(style);
+export function getOrCreateSynthTrackBlob(style: SynthStyle): Blob {
+  const existing = cachedBlobs.get(style);
   if (existing) {
     return existing;
   }
@@ -446,6 +447,19 @@ export function getOrCreateSynthTrackUrl(style: SynthStyle): string {
   }
 
   const blob = encodeStereoWav(left, right);
+  cachedBlobs.set(style, blob);
+  return blob;
+}
+
+/**
+ * Generates (and caches) a warm, stereo melodic WAV Blob URL for a built-in track.
+ */
+export function getOrCreateSynthTrackUrl(style: SynthStyle): string {
+  const existing = cachedBlobUrls.get(style);
+  if (existing) {
+    return existing;
+  }
+  const blob = getOrCreateSynthTrackBlob(style);
   const url = URL.createObjectURL(blob);
   cachedBlobUrls.set(style, url);
   return url;

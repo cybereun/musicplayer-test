@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Download,
   FolderPlus,
   Heart,
   ListPlus,
@@ -27,6 +28,7 @@ interface TrackListViewProps {
   onPlayTrack: (track: Track, listContext: Track[]) => void;
   onPlayAll: (shuffle: boolean) => void;
   onToggleFavorite: (trackId: string) => void;
+  onSaveTrackToLocal: (track: Track) => void;
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
   onRemoveTrackFromPlaylist?: (playlistId: string, trackId: string) => void;
   onDeletePlaylist?: (playlistId: string) => void;
@@ -48,6 +50,7 @@ export function TrackListView({
   onPlayTrack,
   onPlayAll,
   onToggleFavorite,
+  onSaveTrackToLocal,
   onAddTrackToPlaylist,
   onRemoveTrackFromPlaylist,
   onDeletePlaylist,
@@ -155,7 +158,7 @@ export function TrackListView({
         ) : (
           <div className="w-full">
             {/* Table column header */}
-            <div className="grid grid-cols-[40px_minmax(0,1fr)_auto] lg:grid-cols-[40px_minmax(0,1.6fr)_minmax(0,1fr)_96px_112px] items-center gap-3 px-3 pb-2 text-[12px] font-medium text-[#6B6B6B] dark:text-[#9A9A9A] border-b border-black/8 dark:border-white/8 select-none">
+            <div className="grid grid-cols-[40px_minmax(0,1fr)_auto] lg:grid-cols-[40px_minmax(0,1.6fr)_minmax(0,1fr)_88px_142px] items-center gap-3 px-3 pb-2 text-[12px] font-medium text-[#6B6B6B] dark:text-[#9A9A9A] border-b border-black/8 dark:border-white/8 select-none">
               <span className="text-center">#</span>
               <span>제목 · 아티스트</span>
               <span className="hidden lg:block">앨범 · 장르</span>
@@ -174,7 +177,7 @@ export function TrackListView({
                 return (
                   <li
                     key={track.id}
-                    className={`group relative grid grid-cols-[40px_minmax(0,1fr)_auto] lg:grid-cols-[40px_minmax(0,1.6fr)_minmax(0,1fr)_96px_112px] items-center gap-3 px-3 py-2.5 rounded-md transition-colors ${
+                    className={`group relative grid grid-cols-[40px_minmax(0,1fr)_auto] lg:grid-cols-[40px_minmax(0,1.6fr)_minmax(0,1fr)_88px_142px] items-center gap-3 px-3 py-2.5 rounded-md transition-colors ${
                       isCurrent
                         ? 'bg-[#0067C0]/[0.08] dark:bg-[#60CDFF]/[0.11]'
                         : 'hover:bg-black/[0.035] dark:hover:bg-white/[0.045]'
@@ -272,6 +275,16 @@ export function TrackListView({
                         }`}
                       >
                         <Heart size={15} fill={isFav ? 'currentColor' : 'none'} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onSaveTrackToLocal(track)}
+                        aria-label={`${track.title} 로컬 드라이브에 저장`}
+                        title="로컬 드라이브에 저장"
+                        className="w-8 h-8 rounded-md flex items-center justify-center text-[#737373] dark:text-[#999999] hover:bg-black/6 dark:hover:bg-white/8 hover:text-[#0067C0] dark:hover:text-[#60CDFF] transition-colors"
+                      >
+                        <Download size={15} />
                       </button>
 
                       {/* Add to playlist dropdown */}
